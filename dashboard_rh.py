@@ -173,6 +173,19 @@ def setup_page():
             color: #2d2d2d !important;
         }
 
+        /* ── TAGS DOS FILTROS MULTISELECT EM TOM NEUTRO PADRÃO ── */
+        span[data-baseweb="tag"] {
+            background-color: #eef0f3 !important;
+            border: 1px solid #d1d5db !important;
+            border-radius: 5px !important;
+            color: #2d2d2d !important;
+        }
+        span[data-baseweb="tag"] span,
+        span[data-baseweb="tag"] svg {
+            color: #2d2d2d !important;
+            fill: #2d2d2d !important;
+        }
+
         div[data-baseweb="select"] input::placeholder {
             color: #888888 !important;
         }
@@ -388,23 +401,56 @@ def page_lotacao():
         .sort_values(["NR_ANO_MES_REF", "SERVIDORES"], ascending=[True, False])
     )
 
+    # Preparação para exibição com linha de TOTAL GERAL no topo
+    tabela_fmt = pd.DataFrame({
+        "Período": tabela["NR_ANO_MES_REF"].astype(str),
+        "Órgão Lotação": tabela[col_inst].astype(str),
+        "Carreira": tabela["DS_NOME_CARREIRA"].astype(str),
+        "Sit. Funcional": tabela["SIT_FUNCIONAL_AGRUPADA_REV"].astype(str),
+        "Sit. Servidor": tabela["SIT_SERVIDOR_AGRUPADA"].astype(str),
+        "Rem. Diferenciada": tabela["REMUN_DIF_0_REV"].astype(str),
+        "Servidores": tabela["SERVIDORES"].apply(fmt_int_br),
+        "CH Total (h)": tabela["CH_TOTAL"].apply(fmt_int_br),
+    })
+
+    linha_total_lot = pd.DataFrame([{
+        "Período": "TOTAL GERAL",
+        "Órgão Lotação": "-",
+        "Carreira": "-",
+        "Sit. Funcional": "-",
+        "Sit. Servidor": "-",
+        "Rem. Diferenciada": "-",
+        "Servidores": fmt_int_br(tabela["SERVIDORES"].sum()),
+        "CH Total (h)": fmt_int_br(tabela["CH_TOTAL"].sum()),
+    }])
+
+    tabela_exibicao = pd.concat([linha_total_lot, tabela_fmt], ignore_index=True)
+
+    # Tabela numérica com linha de total para exportação em Excel
+    linha_total_export = pd.DataFrame([{
+        "NR_ANO_MES_REF": "TOTAL GERAL",
+        col_inst: "-",
+        "DS_NOME_CARREIRA": "-",
+        "SIT_FUNCIONAL_AGRUPADA_REV": "-",
+        "SIT_SERVIDOR_AGRUPADA": "-",
+        "REMUN_DIF_0_REV": "-",
+        "SERVIDORES": tabela["SERVIDORES"].sum(),
+        "CH_TOTAL": tabela["CH_TOTAL"].sum(),
+    }])
+    tabela_export = tabela.copy()
+    tabela_export["NR_ANO_MES_REF"] = tabela_export["NR_ANO_MES_REF"].astype(str)
+    for c_cat in tabela_export.select_dtypes(include=["category"]).columns:
+        tabela_export[c_cat] = tabela_export[c_cat].astype(str)
+    tabela_export = pd.concat([linha_total_export, tabela_export], ignore_index=True)
+
     col_t1, col_t2 = st.columns([4, 1])
     with col_t1:
-        st.caption(f"Exibindo {len(tabela):,} linhas agrupadas")
+        st.caption(f"Exibindo {len(tabela):,} linhas agrupadas  |  Total filtrado: {fmt_int_br(tabela['SERVIDORES'].sum())} servidores e {fmt_int_br(tabela['CH_TOTAL'].sum())} h")
     with col_t2:
-        st.download_button("⬇️ Exportar Excel", data=to_excel_bytes(tabela, "Lotacao_Filtrada"),
+        st.download_button("⬇️ Exportar Excel", data=to_excel_bytes(tabela_export, "Lotacao_Filtrada"),
                            file_name="lotacao_filtrada.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
 
-    st.dataframe(tabela, use_container_width=True, height=380, column_config={
-        "NR_ANO_MES_REF": st.column_config.NumberColumn("Período", format="%d"),
-        col_inst: "Órgão Lotação",
-        "DS_NOME_CARREIRA": "Carreira",
-        "SIT_FUNCIONAL_AGRUPADA_REV": "Sit. Funcional",
-        "SIT_SERVIDOR_AGRUPADA": "Sit. Servidor",
-        "REMUN_DIF_0_REV": "Rem. Diferenciada",
-        "SERVIDORES": st.column_config.NumberColumn("Servidores", format="%d"),
-        "CH_TOTAL": st.column_config.NumberColumn("CH Total (h)", format="%d"),
-    })
+    st.dataframe(tabela_exibicao, use_container_width=True, hide_index=True, height=380)
 
 # ══════════════════════════════════════════════════════════════════════════════
 # PÁGINA 2: CONTROLE DE CONTRATOS TEMPORÁRIOS - MAGISTÉRIO (BASE PAINEL)
@@ -1103,9 +1149,6 @@ def main():
     st.sidebar.divider()
 
     PAGINAS[pagina_selecionada]()
-
-    st.sidebar.divider()
-    st.sidebar.caption("Dashboard RH – DCGFT MG\nFeito com Streamlit 🚀")
 
 if __name__ == "__main__":
     main()
