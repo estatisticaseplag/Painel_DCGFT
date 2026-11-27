@@ -65,6 +65,10 @@ def setup_page():
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap');
         
+        :root {
+            --primary-color: #D2691E !important;
+        }
+
         * { font-family: 'Roboto', sans-serif; }
         .main { background-color: #f5f5f5; }
         
@@ -173,17 +177,27 @@ def setup_page():
             color: #2d2d2d !important;
         }
 
-        /* ── TAGS DOS FILTROS MULTISELECT EM TOM NEUTRO PADRÃO ── */
-        span[data-baseweb="tag"] {
-            background-color: #eef0f3 !important;
-            border: 1px solid #d1d5db !important;
+        /* ── REMOÇÃO TOTAL DO VERMELHO NAS TAGS DOS FILTROS ── */
+        [data-baseweb="tag"],
+        [data-baseweb="tag"] > div,
+        [data-testid="stMultiSelect"] [data-baseweb="tag"],
+        section[data-testid="stSidebar"] [data-baseweb="tag"],
+        div[data-testid="stSidebar"] [data-baseweb="tag"] {
+            background-color: #e9ecef !important;
+            background: #e9ecef !important;
+            border: 1px solid #ced4da !important;
             border-radius: 5px !important;
-            color: #2d2d2d !important;
+            color: #212529 !important;
         }
-        span[data-baseweb="tag"] span,
-        span[data-baseweb="tag"] svg {
-            color: #2d2d2d !important;
-            fill: #2d2d2d !important;
+        [data-baseweb="tag"] span,
+        [data-baseweb="tag"] div,
+        [data-baseweb="tag"] svg,
+        [data-baseweb="tag"] path {
+            color: #212529 !important;
+            fill: #212529 !important;
+        }
+        [data-baseweb="tag"] [role="button"]:hover {
+            background-color: #dee2e6 !important;
         }
 
         div[data-baseweb="select"] input::placeholder {
@@ -401,7 +415,9 @@ def page_lotacao():
         .sort_values(["NR_ANO_MES_REF", "SERVIDORES"], ascending=[True, False])
     )
 
-    # Preparação para exibição com linha de TOTAL GERAL no topo
+    soma_servidores_tab = tabela["SERVIDORES"].sum()
+    soma_ch_tab = tabela["CH_TOTAL"].sum()
+
     tabela_fmt = pd.DataFrame({
         "Período": tabela["NR_ANO_MES_REF"].astype(str),
         "Órgão Lotação": tabela[col_inst].astype(str),
@@ -420,13 +436,12 @@ def page_lotacao():
         "Sit. Funcional": "-",
         "Sit. Servidor": "-",
         "Rem. Diferenciada": "-",
-        "Servidores": fmt_int_br(tabela["SERVIDORES"].sum()),
-        "CH Total (h)": fmt_int_br(tabela["CH_TOTAL"].sum()),
+        "Servidores": fmt_int_br(soma_servidores_tab),
+        "CH Total (h)": fmt_int_br(soma_ch_tab),
     }])
 
-    tabela_exibicao = pd.concat([linha_total_lot, tabela_fmt], ignore_index=True)
+    tabela_exibicao = pd.concat([tabela_fmt, linha_total_lot], ignore_index=True)
 
-    # Tabela numérica com linha de total para exportação em Excel
     linha_total_export = pd.DataFrame([{
         "NR_ANO_MES_REF": "TOTAL GERAL",
         col_inst: "-",
@@ -434,18 +449,18 @@ def page_lotacao():
         "SIT_FUNCIONAL_AGRUPADA_REV": "-",
         "SIT_SERVIDOR_AGRUPADA": "-",
         "REMUN_DIF_0_REV": "-",
-        "SERVIDORES": tabela["SERVIDORES"].sum(),
-        "CH_TOTAL": tabela["CH_TOTAL"].sum(),
+        "SERVIDORES": soma_servidores_tab,
+        "CH_TOTAL": soma_ch_tab,
     }])
     tabela_export = tabela.copy()
     tabela_export["NR_ANO_MES_REF"] = tabela_export["NR_ANO_MES_REF"].astype(str)
     for c_cat in tabela_export.select_dtypes(include=["category"]).columns:
         tabela_export[c_cat] = tabela_export[c_cat].astype(str)
-    tabela_export = pd.concat([linha_total_export, tabela_export], ignore_index=True)
+    tabela_export = pd.concat([tabela_export, linha_total_export], ignore_index=True)
 
     col_t1, col_t2 = st.columns([4, 1])
     with col_t1:
-        st.caption(f"Exibindo {len(tabela):,} linhas agrupadas  |  Total filtrado: {fmt_int_br(tabela['SERVIDORES'].sum())} servidores e {fmt_int_br(tabela['CH_TOTAL'].sum())} h")
+        st.caption(f"Exibindo {fmt_int_br(len(tabela))} linhas agrupadas (linha de TOTAL GERAL ao final da tabela)")
     with col_t2:
         st.download_button("⬇️ Exportar Excel", data=to_excel_bytes(tabela_export, "Lotacao_Filtrada"),
                            file_name="lotacao_filtrada.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
@@ -624,6 +639,7 @@ def page_magisterio():
     periodos_ord = sorted(hist_agg["PERIODO"].unique())
     base_idx = hist_agg[["INSTITUICAO", "DS_SIGLA_CARREIRA"]].drop_duplicates().sort_values(["INSTITUICAO", "DS_SIGLA_CARREIRA"])
     tabela_hist_final = base_idx.rename(columns={"INSTITUICAO": "Órgão", "DS_SIGLA_CARREIRA": "Carreira"}).copy()
+    linha_total_hist = {"Órgão": "TOTAL GERAL", "Carreira": "-"}
 
     for p in periodos_ord:
         sub_p = hist_agg[hist_agg["PERIODO"] == p].set_index(["INSTITUICAO", "DS_SIGLA_CARREIRA"])
@@ -631,9 +647,19 @@ def page_magisterio():
         lei_vals = [sub_p.loc[k, "QTDE_LEI"] if k in sub_p.index else np.nan for k in idx_tuplas]
         ct_vals = [sub_p.loc[k, "QTDE_CT"] if k in sub_p.index else np.nan for k in idx_tuplas]
         pct_vals = [sub_p.loc[k, "PERCENTUAL"] if k in sub_p.index else np.nan for k in idx_tuplas]
+
         tabela_hist_final[f"{p} | Qtde LEI"] = [fmt_int_br(v) if pd.notna(v) and v > 0 else "-" for v in lei_vals]
         tabela_hist_final[f"{p} | Contratos Temp."] = [fmt_int_br(v) if pd.notna(v) else "-" for v in ct_vals]
         tabela_hist_final[f"{p} | Percentual"] = [fmt_pct_br(v, 1) for v in pct_vals]
+
+        tot_lei_p = np.nansum(lei_vals)
+        tot_ct_p = np.nansum(ct_vals)
+        tot_pct_p = (tot_ct_p / tot_lei_p * 100) if tot_lei_p > 0 else np.nan
+        linha_total_hist[f"{p} | Qtde LEI"] = fmt_int_br(tot_lei_p) if tot_lei_p > 0 else "-"
+        linha_total_hist[f"{p} | Contratos Temp."] = fmt_int_br(tot_ct_p)
+        linha_total_hist[f"{p} | Percentual"] = fmt_pct_br(tot_pct_p, 1)
+
+    tabela_hist_final = pd.concat([tabela_hist_final, pd.DataFrame([linha_total_hist])], ignore_index=True)
 
     col_h1, col_h2 = st.columns([4, 1])
     with col_h1:
@@ -731,7 +757,7 @@ def page_indice_35_contratos():
     </div>
     """, unsafe_allow_html=True)
 
-    # Bloco 1: Tabela Servidores por Órgão
+    # Bloco 1: Tabela Servidores por Órgão (TOTAL GERAL ao final)
     tab_org = df_atual.groupby("SIGLA", as_index=False).agg(QTDE_EF=("Efetivo", "sum"), QTDE_CT=("Contrato/Designado", "sum")).sort_values("SIGLA")
     tab_org["PERCENTUAL"] = np.where(tab_org["QTDE_EF"] > 0, (tab_org["QTDE_CT"] / tab_org["QTDE_EF"]) * 100, np.nan)
     linha_tot = pd.DataFrame([{"SIGLA": "TOTAL GERAL", "QTDE_EF": total_ef, "QTDE_CT": total_ct, "PERCENTUAL": (total_ct / total_ef * 100) if total_ef > 0 else np.nan}])
@@ -1037,7 +1063,7 @@ def page_controle_vagas():
     st.divider()
 
     # ══════════════════════════════════════════════════════════════════════════
-    # BLOCO 2: QUANTIDADE DE VAGAS POR ÓRGÃO
+    # BLOCO 2: QUANTIDADE DE VAGAS POR ÓRGÃO (TOTAL GERAL AO FINAL)
     # ══════════════════════════════════════════════════════════════════════════
     ct_orgao = pd.crosstab(
         dff["SG_INSTITUICAO"].astype(str),
@@ -1049,7 +1075,7 @@ def page_controle_vagas():
 
     totais_col = ct_orgao.sum(axis=0).to_frame().T
     totais_col.index = ["TOTAL GERAL"]
-    ct_orgao_full = pd.concat([totais_col, ct_orgao])
+    ct_orgao_full = pd.concat([ct_orgao, totais_col])
     ct_orgao_full.index.name = "Instituição"
     ct_orgao_reset = ct_orgao_full.reset_index()
 
