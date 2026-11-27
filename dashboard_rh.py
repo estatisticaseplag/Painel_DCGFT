@@ -52,6 +52,15 @@ def encontrar_arquivo_por_aba(nome_aba_alvo):
         pass
     return None
 
+def render_barra_total(titulo, itens_html):
+    """Renderiza uma barra fixa de totalizador imediatamente visível abaixo da tabela."""
+    st.markdown(f"""
+    <div style="background-color: #ffffff; border: 1px solid #dcdcdc; border-left: 4px solid #D2691E; border-radius: 6px; padding: 10px 16px; margin-top: 6px; margin-bottom: 10px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); font-size: 0.92rem;">
+        <span style="font-weight: 700; color: #2d2d2d; text-transform: uppercase; letter-spacing: 0.3px;">{titulo}</span>
+        <span style="color: #333333;">{itens_html}</span>
+    </div>
+    """, unsafe_allow_html=True)
+
 # ── 1. CONFIGURAÇÃO DA PÁGINA E CSS ─────────────────────────────────────────
 def setup_page():
     st.set_page_config(
@@ -460,12 +469,17 @@ def page_lotacao():
 
     col_t1, col_t2 = st.columns([4, 1])
     with col_t1:
-        st.caption(f"Exibindo {fmt_int_br(len(tabela))} linhas agrupadas (linha de TOTAL GERAL ao final da tabela)")
+        st.caption(f"Exibindo {fmt_int_br(len(tabela))} linhas agrupadas")
     with col_t2:
         st.download_button("⬇️ Exportar Excel", data=to_excel_bytes(tabela_export, "Lotacao_Filtrada"),
                            file_name="lotacao_filtrada.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
 
-    st.dataframe(tabela_exibicao, use_container_width=True, hide_index=True, height=380)
+    st.dataframe(tabela_exibicao, use_container_width=True, hide_index=True, height=360)
+    render_barra_total(
+        "TOTAL GERAL — DADOS FILTRADOS",
+        f"<strong>Servidores:</strong> <span style='color:#D2691E;font-weight:700;'>{fmt_int_br(soma_servidores_tab)}</span> &nbsp;&nbsp;|&nbsp;&nbsp; "
+        f"<strong>CH Total:</strong> <span style='color:#D2691E;font-weight:700;'>{fmt_int_br(soma_ch_tab)} h</span>"
+    )
 
 # ══════════════════════════════════════════════════════════════════════════════
 # PÁGINA 2: CONTROLE DE CONTRATOS TEMPORÁRIOS - MAGISTÉRIO (BASE PAINEL)
@@ -603,7 +617,13 @@ def page_magisterio():
                            file_name=f"quadro_magisterio_{ano_sel}_{str(mes_sel).zfill(2)}.xlsx",
                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True, key="dl_quadro_mag")
 
-    st.dataframe(quadro_fmt, use_container_width=True, hide_index=True, height=430)
+    st.dataframe(quadro_fmt, use_container_width=True, hide_index=True, height=390)
+    render_barra_total(
+        f"TOTAL GERAL — QUADRO ATUAL ({mes_ref_texto})",
+        f"<strong>Qtde LEI:</strong> <span style='color:#D2691E;font-weight:700;'>{fmt_int_br(total_lei)}</span> &nbsp;&nbsp;|&nbsp;&nbsp; "
+        f"<strong>Contratos Temp.:</strong> <span style='color:#D2691E;font-weight:700;'>{fmt_int_br(total_ct)}</span> &nbsp;&nbsp;|&nbsp;&nbsp; "
+        f"<strong>Percentual Geral:</strong> <span style='color:#D2691E;font-weight:700;'>{fmt_pct_br(perc_total, 2)}</span>"
+    )
 
     quadro_plot = quadro[quadro["QTDE_LEI"] > 0].copy()
     if not quadro_plot.empty:
@@ -669,7 +689,15 @@ def page_magisterio():
                            file_name="serie_historica_magisterio.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                            use_container_width=True, key="dl_hist_mag")
 
-    st.dataframe(tabela_hist_final, use_container_width=True, hide_index=True, height=400)
+    st.dataframe(tabela_hist_final, use_container_width=True, hide_index=True, height=380)
+
+    ultimo_p = periodos_ord[-1]
+    render_barra_total(
+        f"TOTAL GERAL — ÚLTIMO PERÍODO DA SÉRIE ({ultimo_p})",
+        f"<strong>Qtde LEI:</strong> <span style='color:#D2691E;font-weight:700;'>{linha_total_hist[f'{ultimo_p} | Qtde LEI']}</span> &nbsp;&nbsp;|&nbsp;&nbsp; "
+        f"<strong>Contratos Temp.:</strong> <span style='color:#D2691E;font-weight:700;'>{linha_total_hist[f'{ultimo_p} | Contratos Temp.']}</span> &nbsp;&nbsp;|&nbsp;&nbsp; "
+        f"<strong>Percentual:</strong> <span style='color:#D2691E;font-weight:700;'>{linha_total_hist[f'{ultimo_p} | Percentual']}</span>"
+    )
 
 # ══════════════════════════════════════════════════════════════════════════════
 # PÁGINA 3: ÍNDICE 35% - CONTRATOS (HISTORICO.XLSX)
@@ -757,10 +785,10 @@ def page_indice_35_contratos():
     </div>
     """, unsafe_allow_html=True)
 
-    # Bloco 1: Tabela Servidores por Órgão (TOTAL GERAL ao final)
+    # Bloco 1: Tabela Servidores por Órgão
     tab_org = df_atual.groupby("SIGLA", as_index=False).agg(QTDE_EF=("Efetivo", "sum"), QTDE_CT=("Contrato/Designado", "sum")).sort_values("SIGLA")
     tab_org["PERCENTUAL"] = np.where(tab_org["QTDE_EF"] > 0, (tab_org["QTDE_CT"] / tab_org["QTDE_EF"]) * 100, np.nan)
-    linha_tot = pd.DataFrame([{"SIGLA": "TOTAL GERAL", "QTDE_EF": total_ef, "QTDE_CT": total_ct, "PERCENTUAL": (total_ct / total_ef * 100) if total_ef > 0 else np.nan}])
+    linha_tot = pd.DataFrame([{"SIGLA": "TOTAL GERAL", "QTDE_EF": total_ef, "QTDE_CT": total_ct, "PERCENTUAL": perc_ct}])
     tab_org_full = pd.concat([tab_org, linha_tot], ignore_index=True)
 
     tab_org_fmt = pd.DataFrame({
@@ -778,7 +806,13 @@ def page_indice_35_contratos():
                            file_name=f"indice_35_contratos_{ano_sel}_{str(mes_sel).zfill(2)}.xlsx",
                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True, key="dl_ct_orgaos")
 
-    st.dataframe(tab_org_fmt, use_container_width=True, hide_index=True, height=450)
+    st.dataframe(tab_org_fmt, use_container_width=True, hide_index=True, height=390)
+    render_barra_total(
+        f"TOTAL GERAL — SERVIDORES POR ÓRGÃO ({mes_ref_texto})",
+        f"<strong>Qtde Efetivos:</strong> <span style='color:#D2691E;font-weight:700;'>{fmt_int_br(total_ef)}</span> &nbsp;&nbsp;|&nbsp;&nbsp; "
+        f"<strong>Qtde Contratos Temp.:</strong> <span style='color:#D2691E;font-weight:700;'>{fmt_int_br(total_ct)}</span> &nbsp;&nbsp;|&nbsp;&nbsp; "
+        f"<strong>Percentual Geral:</strong> <span style='color:#D2691E;font-weight:700;'>{fmt_pct_br(perc_ct, 2)}</span>"
+    )
     st.divider()
 
     # Bloco 2: Série Histórica
@@ -1063,7 +1097,7 @@ def page_controle_vagas():
     st.divider()
 
     # ══════════════════════════════════════════════════════════════════════════
-    # BLOCO 2: QUANTIDADE DE VAGAS POR ÓRGÃO (TOTAL GERAL AO FINAL)
+    # BLOCO 2: QUANTIDADE DE VAGAS POR ÓRGÃO (TOTAL GERAL AO FINAL + BARRA FIXA)
     # ══════════════════════════════════════════════════════════════════════════
     ct_orgao = pd.crosstab(
         dff["SG_INSTITUICAO"].astype(str),
@@ -1097,7 +1131,12 @@ def page_controle_vagas():
             key="dl_vagas_orgao"
         )
 
-    st.dataframe(ct_orgao_fmt, use_container_width=True, hide_index=True, height=440)
+    st.dataframe(ct_orgao_fmt, use_container_width=True, hide_index=True, height=390)
+
+    resumo_vagas_html = " &nbsp;&nbsp;|&nbsp;&nbsp; ".join(
+        [f"<strong>{col}:</strong> <span style='color:#D2691E;font-weight:700;'>{fmt_int_br(totais_col[col].iloc[0])}</span>" for col in totais_col.columns]
+    )
+    render_barra_total("TOTAL GERAL — VAGAS POR ÓRGÃO", resumo_vagas_html)
 
     st.divider()
 
